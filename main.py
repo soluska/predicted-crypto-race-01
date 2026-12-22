@@ -2,7 +2,9 @@
 """Harborline Crypto — sandbox entrypoint for make.fun predicted-crypto-race-01.
 
 Copies the predicted.gg bind file (PREDICTED.json) into the sandbox output
-directory after validating its shape. Standard library only.
+directory after validating its shape: non-empty handle, signed receipt, and
+a crypto bind order whose mf1: client_order_id matches the receipt.
+Standard library only.
 
 Behaviour:
   * Source: /bot/PREDICTED.json when present (sandbox mount), otherwise the
@@ -78,6 +80,30 @@ def load_and_validate(source: Path) -> bytes:
     signature = receipt.get("signature")
     if not isinstance(signature, str) or not signature.strip():
         raise fail(f"{source}: 'receipt.signature' must be a non-empty string")
+
+    order = data.get("order")
+    if not isinstance(order, dict):
+        raise fail(f"{source}: 'order' must be a JSON object")
+
+    if order.get("asset_class") != "crypto":
+        raise fail(f"{source}: 'order.asset_class' must be 'crypto'")
+
+    client_order_id = order.get("client_order_id")
+    if (
+        not isinstance(client_order_id, str)
+        or not client_order_id.startswith("mf1:")
+        or len(client_order_id) < 20
+    ):
+        raise fail(
+            f"{source}: 'order.client_order_id' must be an 'mf1:' bind id "
+            "of at least 20 characters"
+        )
+
+    if receipt.get("client_order_id") != client_order_id:
+        raise fail(
+            f"{source}: 'receipt.client_order_id' must match "
+            "'order.client_order_id'"
+        )
 
     return raw
 
